@@ -1,954 +1,303 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Projeto Verdália - Sobrevivência</title>
-  <!-- Biblioteca p5.js carregada via CDN para rodar direto no GitHub -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-    body {
-      background-color: #060810;
-      overflow: hidden;
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      user-select: none;
-    }
-    canvas { display: block; }
-  </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Projeto Verdália - Missão Fúngica (3D Primeira Pessoa)</title>
+    <!-- Three.js via CDN para renderizar o ambiente 3D direto no navegador/GitHub -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background-color: #030508;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+        }
+        .hud-box {
+            background: rgba(10, 15, 12, 0.85);
+            border: 1px solid #285430;
+            padding: 12px 20px;
+            border-radius: 6px;
+            pointer-events: auto;
+        }
+        #crosshair {
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 8px; height: 8px;
+            background-color: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            box-shadow: 0 0 6px #58a6ff;
+        }
+        #dialogue-screen, #start-screen, #end-screen {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(4, 7, 10, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+            pointer-events: auto;
+            z-index: 10;
+        }
+        h1 { color: #58a6ff; margin-bottom: 15px; font-size: 32px; letter-spacing: 2px; }
+        p { color: #c9d1d9; font-size: 16px; max-width: 650px; line-height: 1.6; margin-bottom: 25px; }
+        button {
+            background-color: #238636;
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        button:hover { background-color: #2ea043; }
+        #mission-tracker {
+            position: absolute;
+            top: 20px; right: 20px;
+            background: rgba(10, 15, 12, 0.85);
+            border: 1px solid #58a6ff;
+            padding: 15px;
+            border-radius: 6px;
+            max-width: 300px;
+        }
+        #mission-tracker h3 { color: #58a6ff; font-size: 14px; margin-bottom: 5px; text-transform: uppercase; }
+        #mission-tracker p { font-size: 14px; margin: 0; color: #8b949e; }
+    </style>
 </head>
 <body>
-<script>
-// =====================================================================
-//  PROJETO VERDÁLIA - VERSÃO COMPLETA PARA GITHUB PAGES (p5.js)
-// =====================================================================
 
-const ROUND_FINAL = 10;
-let finalTimer = 0;
-let finalVisto = false;
-let finalTipo = 0;
+    <!-- Tela Inicial (Começo) -->
+    <div id="start-screen">
+        <h1>PROJETO VERDÁLIA: O NÚCLEO</h1>
+        <p>Você é **Izaque**, diretor do Projeto Verdália. O laboratório subterrâneo foi tomado por esporos mutantes e contaminações fúngicas. Sua missão de sobrevivência começa aqui: encontre o **Terminal de Contenção** no fim do corredor principal para registrar a frequência sônica e purificar a instalação antes que a infecção chegue à superfície.</p>
+        <p style="font-size: 14px; color: #8b949e;">Controles: **W, A, S, D** para mover | **Mouse** para olhar e mirar | **Clique esquerdo** para travar a câmera e interagir.</p>
+        <button onclick="iniciarJogo()">ENTRAR NO COMPLEXO</button>
+    </div>
 
-const FINAIS = [
-  {
-    titulo: "O AMANHECER SOLITÁRIO",
-    linhas: [
-      "O sol nasce sobre a floresta de musgo.",
-      "Poucas luzes se acenderam durante a noite... e a maioria se apagou.",
-      "Você caminha sozinho até a estrada. O rádio finalmente se cala.",
-      "Ainda assim, alguém sobreviveu para contar a história."
-    ]
-  },
-  {
-    titulo: "ALVORADA",
-    linhas: [
-      "O sol nasce, e as portas barricadas começam a se abrir.",
-      "Os moradores saem das casas, um a um, e acenam para você.",
-      "A Estação de Suprimentos transmite sua última mensagem: 'Vocês conseguiram.'",
-      "O musgo ainda cobre tudo. Mas agora existe um lugar para recomeçar."
-    ]
-  },
-  {
-    titulo: "A VOZ DO FUNGO",
-    linhas: [
-      "Ao amanhecer, o rádio fala com a sua própria voz.",
-      "Os crachás nunca mentiram: você é IZAQUE, o diretor do Projeto Verdália.",
-      "O fungo obedecia à sua voz. Você a gravou para fazê-lo parar... e ele finalmente ouve.",
-      "O musgo recua com a luz do sol. Os sobreviventes te perdoam. O pesadelo acabou."
-    ]
-  }
-];
+    <!-- Tela de Diálogo / Missão Ativa -->
+    <div id="mission-tracker">
+        <h3>Missão Atual</h3>
+        <p id="objective-text">Navegue pelo laboratório e alcance a Sala do Terminal Principal (0/1).</p>
+    </div>
 
-// Variáveis Globais do Jogo
-let modo = "MENU"; // MENU, JOGO, LOJA, FINAL, GAMEOVER
-let hudLayer;
-let round = 1;
-let recorde = 1;
-let moedas = 50;
-let civisSalvos = 0;
-let civisPerdidos = 0;
-let zumbisMortos = 0;
-let tremor = 0;
+    <div id="crosshair"></div>
 
-let jogador;
-let casas = [];
-let zumbis = [];
-let civis = [];
-let balas = [];
-let sangueNoChao = [];
-let avisos = [];
+    <!-- Tela de Fim de Jogo (Fim) -->
+    <div id="end-screen" style="display: none;">
+        <h1 id="end-title" style="color: #3fb950;">MISSÃO CUMPRIDA</h1>
+        <p id="end-desc">Você alcançou o Terminal, inseriu a frequência sônica gravada e o musgo começou a recuar sob a luz de emergência. A humanidade nos abrigos está salva.</p>
+        <button onclick="location.reload()">JOGAR NOVAMENTE</button>
+    </div>
 
-let zumbisRestantesNoRound = 0;
-let spawnTimer = 0;
+    <script>
+        let scene, camera, renderer;
+        let moveForward = false, moveBackward = false, moveLeft = false, moveRight = false;
+        let prevTime = performance.now();
+        let velocity = new THREE.Vector3();
+        let direction = new THREE.Vector3();
+        let jogoAtivo = false;
 
-// Upgrades da Loja
-let danoArma = 25;
-let cadenciaTiro = 14;
-let ultimoTiro = 0;
-let velJogador = 4.2;
+        // Elementos de Missão
+        let terminalMesh;
+        let proximoAoTerminal = false;
 
-function setup() {
-  createCanvas(windowWidth, windowHeight);
-  hudLayer = createGraphics(windowWidth, windowHeight);
-  recorde = int(localStorage.getItem("verdalia_recorde")) || 1;
-  iniciarMundo();
-}
-
-function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
-  hudLayer = createGraphics(windowWidth, windowHeight);
-}
-
-function iniciarMundo() {
-  jogador = {
-    x: 0,
-    y: 0,
-    vida: 100,
-    vidaMax: 100,
-    ang: 0
-  };
-
-  casas = [];
-  // Cria 6 abrigos espalhados pelo mapa
-  const posicoes = [
-    { x: -550, y: -420 },
-    { x: 420,  y: -450 },
-    { x: -620, y: 280 },
-    { x: 480,  y: 320 },
-    { x: -80,  y: -650 },
-    { x: -60,  y: 550 }
-  ];
-
-  for (let i = 0; i < posicoes.length; i++) {
-    casas.push({
-      x: posicoes[i].x,
-      y: posicoes[i].y,
-      w: 160,
-      h: 120,
-      altura: 80,
-      habitada: i < 2, // começa com 2 casas habitadas
-      caida: false,
-      moradores: i < 2 ? 4 : 0
-    });
-  }
-  civisSalvos = 8;
-}
-
-function reiniciarJogo() {
-  round = 1;
-  moedas = 50;
-  civisPerdidos = 0;
-  zumbisMortos = 0;
-  danoArma = 25;
-  cadenciaTiro = 14;
-  velJogador = 4.2;
-  zumbis = [];
-  civis = [];
-  balas = [];
-  sangueNoChao = [];
-  avisos = [];
-  iniciarMundo();
-  prepararRound();
-  modo = "JOGO";
-}
-
-function prepararRound() {
-  zumbisRestantesNoRound = 6 + round * 4;
-  spawnTimer = 0;
-  // Gera sobreviventes perdidos no mapa para você resgatar
-  let qtdCivis = 2 + floor(round / 2);
-  for (let i = 0; i < qtdCivis; i++) {
-    let ang = random(TWO_PI);
-    let distSpawn = random(450, 950);
-    civis.push({
-      x: cos(ang) * distSpawn,
-      y: sin(ang) * distSpawn,
-      seguindo: false
-    });
-  }
-}
-
-// ---------------------------------------------------------------------
-//  LOOP PRINCIPAL
-// ---------------------------------------------------------------------
-function draw() {
-  hudLayer.clear();
-
-  if (modo === "MENU") {
-    desenharMenu();
-  } else if (modo === "JOGO") {
-    executarJogo();
-  } else if (modo === "LOJA") {
-    desenharLoja();
-  } else if (modo === "FINAL") {
-    desenharFinal();
-  } else if (modo === "GAMEOVER") {
-    exibirGameOver();
-  }
-
-  image(hudLayer, 0, 0);
-}
-
-// ---------------------------------------------------------------------
-//  TELA INICIAL
-// ---------------------------------------------------------------------
-function desenharMenu() {
-  background(8, 12, 10);
-  hudLayer.textAlign(CENTER, CENTER);
-  hudLayer.noStroke();
-
-  hudLayer.fill(90, 220, 110);
-  hudLayer.textSize(min(54, width * 0.06));
-  hudLayer.text("PROJETO VERDÁLIA", width / 2, height * 0.25);
-
-  hudLayer.fill(180, 200, 185);
-  hudLayer.textSize(18);
-  hudLayer.text("Resgate sobreviventes, leve-os aos abrigos e sobreviva até o amanhecer.", width / 2, height * 0.34);
-
-  hudLayer.fill(255, 220, 90);
-  hudLayer.textSize(16);
-  hudLayer.text("WASD / SETAS: Mover   |   MOUSE: Mirar e Atirar   |   E: Guiar / Abrigar Civis", width / 2, height * 0.45);
-
-  hudLayer.fill(40, 170, 80);
-  hudLayer.rect(width / 2 - 130, height * 0.56, 260, 55, 8);
-  hudLayer.fill(255);
-  hudLayer.textSize(22);
-  hudLayer.text("INICIAR PATRULHA", width / 2, height * 0.56 + 28);
-}
-
-function mousePressed() {
-  if (modo === "MENU") {
-    if (mouseX > width / 2 - 130 && mouseX < width / 2 + 130 &&
-        mouseY > height * 0.56 && mouseY < height * 0.56 + 55) {
-      reiniciarJogo();
-    }
-  }
-}
-
-// ---------------------------------------------------------------------
-//  EXECUÇÃO DO JOGO
-// ---------------------------------------------------------------------
-function executarJogo() {
-  background(14, 22, 14);
-
-  // Câmera centrada no jogador + tremor
-  let tx = width / 2 - jogador.x + random(-tremor, tremor);
-  let ty = height / 2 - jogador.y + random(-tremor, tremor);
-  tremor = max(0, tremor - 0.6);
-
-  push();
-  translate(tx, ty);
-
-  desenharChaoEMusgo();
-  desenharSangue();
-  desenharCasas();
-  atualizarEDesenharCivis();
-  atualizarEDesenharBalas();
-  atualizarEDesenharZumbis();
-  atualizarEDesenharJogador();
-
-  pop();
-
-  // Lógica da Parte 2: Zumbis atacando abrigos
-  atualizarAtaquesAsCasas();
-
-  // Spawner de Zumbis
-  spawnTimer++;
-  let intervalo = max(25, 95 - round * 6);
-  if (zumbisRestantesNoRound > 0 && spawnTimer >= intervalo) {
-    spawnarZumbi();
-    zumbisRestantesNoRound--;
-    spawnTimer = 0;
-  }
-
-  // Verifica fim do round
-  if (zumbisRestantesNoRound === 0 && zumbis.length === 0) {
-    passarRound();
-  }
-
-  desenharHUD();
-}
-
-function desenharChaoEMusgo() {
-  stroke(22, 34, 22);
-  strokeWeight(1);
-  let grid = 100;
-  let startX = floor((jogador.x - width) / grid) * grid;
-  let endX = jogador.x + width;
-  let startY = floor((jogador.y - height) / grid) * grid;
-  let endY = jogador.y + height;
-
-  for (let x = startX; x < endX; x += grid) line(x, startY, x, endY);
-  for (let y = startY; y < endY; y += grid) line(startX, y, endX, y);
-
-  // Manchas de musgo no chão
-  noStroke();
-  fill(25, 55, 25, 90);
-  for (let i = -3; i <= 3; i++) {
-    for (let j = -3; j <= 3; j++) {
-      ellipse(i * 350 + 80, j * 350 - 60, 180, 120);
-    }
-  }
-}
-
-function desenharSangue() {
-  noStroke();
-  for (let s of sangueNoChao) {
-    fill(120, 15, 15, s.a);
-    ellipse(s.x, s.y, s.tam, s.tam * 0.7);
-  }
-}
-
-function desenharCasas() {
-  for (let c of casas) {
-    // Sombra
-    noStroke();
-    fill(0, 100);
-    rect(c.x + 10, c.y + 12, c.w, c.h, 6);
-
-    // Corpo da casa
-    if (c.caida) {
-      fill(35, 25, 25);
-      stroke(90, 30, 30);
-    } else if (c.habitada) {
-      fill(48, 56, 45);
-      stroke(120, 220, 120);
-    } else {
-      fill(38, 42, 46);
-      stroke(80, 90, 100);
-    }
-    strokeWeight(2);
-    rect(c.x, c.y, c.w, c.h, 6);
-
-    // Telhado
-    fill(c.caida ? color(25, 18, 18) : color(28, 32, 30));
-    noStroke();
-    rect(c.x + 12, c.y + 12, c.w - 24, c.h - 24, 4);
-
-    // Janela iluminada se habitada
-    if (c.habitada) {
-      fill(255, 210, 80, 210);
-      rect(c.x + 25, c.y + c.h - 8, 22, 8);
-      rect(c.x + c.w - 47, c.y + c.h - 8, 22, 8);
-    }
-
-    // Texto informativo sobre a casa
-    fill(255, 220);
-    textAlign(CENTER, CENTER);
-    textSize(12);
-    if (c.caida) {
-      fill(255, 80, 80);
-      text("ABRIGO DESTRUÍDO", c.x + c.w / 2, c.y + c.h / 2);
-    } else if (c.habitada) {
-      text(`ABRIGO (${c.moradores} MORADORES)`, c.x + c.w / 2, c.y + c.h / 2);
-    } else {
-      fill(170);
-      text("CASA VAZIA (TRAGA CIVIS)", c.x + c.w / 2, c.y + c.h / 2);
-    }
-  }
-}
-
-function atualizarEDesenharJogador() {
-  let dx = 0;
-  let dy = 0;
-  if (keyIsDown(87) || keyIsDown(UP_ARROW)) dy -= 1;
-  if (keyIsDown(83) || keyIsDown(DOWN_ARROW)) dy += 1;
-  if (keyIsDown(65) || keyIsDown(LEFT_ARROW)) dx -= 1;
-  if (keyIsDown(68) || keyIsDown(RIGHT_ARROW)) dx += 1;
-
-  if (dx !== 0 || dy !== 0) {
-    let mag = sqrt(dx * dx + dy * dy);
-    jogador.x += (dx / mag) * velJogador;
-    jogador.y += (dy / mag) * velJogador;
-  }
-
-  // Mira com o mouse
-  let mundoMouseX = mouseX - width / 2 + jogador.x;
-  let mundoMouseY = mouseY - height / 2 + jogador.y;
-  jogador.ang = atan2(mundoMouseY - jogador.y, mundoMouseX - jogador.x);
-
-  // Atirar
-  if (mouseIsPressed && frameCount - ultimoTiro >= cadenciaTiro) {
-    ultimoTiro = frameCount;
-    balas.push({
-      x: jogador.x + cos(jogador.ang) * 20,
-      y: jogador.y + sin(jogador.ang) * 20,
-      vx: cos(jogador.ang) * 14,
-      vy: sin(jogador.ang) * 14,
-      vida: 55
-    });
-  }
-
-  // Desenha Jogador
-  push();
-  translate(jogador.x, jogador.y);
-  rotate(jogador.ang);
-  // Lanterna
-  fill(255, 250, 200, 25);
-  noStroke();
-  arc(0, 0, 320, 320, -0.35, 0.35);
-
-  // Arma
-  fill(40);
-  rect(8, -4, 20, 8, 2);
-
-  // Corpo
-  fill(0, 210, 255);
-  stroke(255);
-  strokeWeight(2);
-  ellipse(0, 0, 28, 28);
-  pop();
-}
-
-function atualizarEDesenharBalas() {
-  for (let i = balas.length - 1; i >= 0; i--) {
-    let b = balas[i];
-    b.x += b.vx;
-    b.y += b.vy;
-    b.vida--;
-
-    fill(255, 240, 100);
-    noStroke();
-    ellipse(b.x, b.y, 7, 7);
-
-    if (b.vida <= 0) {
-      balas.splice(i, 1);
-    }
-  }
-}
-
-function spawnarZumbi() {
-  let ang = random(TWO_PI);
-  let d = max(width, height) * 0.65 + 150;
-  let ehBoss = (round % 5 === 0 && zumbisRestantesNoRound === 1);
-  let ehCorredor = (!ehBoss && round >= 2 && random() < 0.28);
-
-  zumbis.push({
-    x: jogador.x + cos(ang) * d,
-    y: jogador.y + sin(ang) * d,
-    tam: ehBoss ? 52 : (ehCorredor ? 24 : 28),
-    vel: ehBoss ? 1.5 : (ehCorredor ? 3.2 : 1.9 + round * 0.08),
-    vida: ehBoss ? 300 + round * 40 : (ehCorredor ? 35 : 50 + round * 5),
-    vidaMax: ehBoss ? 300 + round * 40 : (ehCorredor ? 35 : 50 + round * 5),
-    boss: ehBoss,
-    corredor: ehCorredor,
-    alerta: false,
-    angVagar: random(TWO_PI)
-  });
-}
-
-function atualizarEDesenharZumbis() {
-  for (let i = zumbis.length - 1; i >= 0; i--) {
-    let z = zumbis[i];
-    let distJogador = dist(z.x, z.y, jogador.x, jogador.y);
-
-    if (distJogador < 480 || z.boss) z.alerta = true;
-
-    let alvoAng;
-    if (z.alerta) {
-      alvoAng = atan2(jogador.y - z.y, jogador.x - z.x);
-    } else {
-      alvoAng = z.angVagar;
-    }
-
-    z.x += cos(alvoAng) * z.vel;
-    z.y += sin(alvoAng) * z.vel;
-
-    // Dano no jogador
-    if (distJogador < z.tam * 0.5 + 14) {
-      jogador.vida -= z.boss ? 0.8 : 0.35;
-      tremor = max(tremor, 4);
-      if (jogador.vida <= 0) {
-        if (round > recorde) {
-          recorde = round;
-          localStorage.setItem("verdalia_recorde", recorde);
+        function iniciarJogo() {
+            document.getElementById('start-screen').style.display = 'none';
+            document.body.requestPointerLock();
+            jogoAtivo = true;
+            init3D();
+            animate();
         }
-        modo = "GAMEOVER";
-        return;
-      }
-    }
 
-    // Colisão com balas
-    for (let j = balas.length - 1; j >= 0; j--) {
-      let b = balas[j];
-      if (dist(z.x, z.y, b.x, b.y) < z.tam * 0.6) {
-        z.vida -= danoArma;
-        z.alerta = true;
-        balas.splice(j, 1);
-        break;
-      }
-    }
+        function init3D() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x06080d);
+            scene.fog = new THREE.FogExp2(0x06080d, 0.045);
 
-    if (z.vida <= 0) {
-      zumbisMortos++;
-      moedas += z.boss ? 100 : (z.corredor ? 15 : 10);
-      sangueNoChao.push({ x: z.x, y: z.y, tam: z.tam * 1.3, a: 140 });
-      if (sangueNoChao.length > 80) sangueNoChao.shift();
-      zumbis.splice(i, 1);
-      continue;
-    }
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+            camera.position.set(0, 1.6, 5);
 
-    // Desenha Zumbi
-    noStroke();
-    if (z.boss) fill(160, 30, 180);
-    else if (z.corredor) fill(230, 120, 40);
-    else fill(70, 150, 75);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
 
-    ellipse(z.x, z.y, z.tam, z.tam);
+            // Iluminação Ambiente e Pessoal (Lanterna)
+            const ambientLight = new THREE.AmbientLight(0x111c24, 1.2);
+            scene.add(ambientLight);
 
-    // Barra de vida do Boss
-    if (z.boss) {
-      fill(0, 180);
-      rect(z.x - 30, z.y - 38, 60, 7);
-      fill(255, 50, 80);
-      rect(z.x - 30, z.y - 38, 60 * (z.vida / z.vidaMax), 7);
-    }
-  }
-}
+            const flashlight = new THREE.PointLight(0xdff0ff, 1.5, 20);
+            camera.add(flashlight);
+            flashlight.position.set(0, 0, 0);
+            scene.add(camera);
 
-function atualizarEDesenharCivis() {
-  for (let i = civis.length - 1; i >= 0; i--) {
-    let cv = civis[i];
-    let dJog = dist(cv.x, cv.y, jogador.x, jogador.y);
+            // Criando o Laboratório (Corredor com Começo, Meio e Fim)
+            criarCenarioLaboratorio();
 
-    if (!cv.seguindo && dJog < 90) {
-      cv.seguindo = true;
-      avisoEvento("SOBREVIVENTE SEGUINDO VOCÊ! LEVE-O PARA UMA CASA!", [120, 255, 170]);
-    }
-
-    if (cv.seguindo) {
-      if (dJog > 45) {
-        let a = atan2(jogador.y - cv.y, jogador.x - cv.x);
-        cv.x += cos(a) * (velJogador * 0.92);
-        cv.y += sin(a) * (velJogador * 0.92);
-      }
-
-      // Verifica se chegou perto de uma casa não caída
-      for (let c of casas) {
-        if (c.caida) continue;
-        let cx = c.x + c.w / 2;
-        let cy = c.y + c.h / 2;
-        if (dist(cv.x, cv.y, cx, cy) < 120) {
-          c.habitada = true;
-          c.moradores++;
-          if (c.integ !== undefined) {
-            c.integMax += 25;
-            c.integ = min(c.integMax, c.integ + 40);
-          }
-          civisSalvos++;
-          moedas += 25;
-          avisoEvento("SOBREVIVENTE ABRIGADO! +$25", [255, 220, 90]);
-          civis.splice(i, 1);
-          break;
+            // Eventos de Teclado e Mouse
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('keyup', onKeyUp);
+            document.addEventListener('mousemove', onMouseMove);
+            document.addEventListener('click', onClickMouse);
+            window.addEventListener('resize', onWindowResize);
         }
-      }
-    }
 
-    if (!civis[i]) continue;
+        function criarCenarioLaboratorio() {
+            // Chao e Teto do corredor longo
+            const pisoGeo = new THREE.PlaneGeometry(12, 120);
+            const pisoMat = new THREE.MeshStandardMaterial({ color: 0x161b22, roughness: 0.8 });
+            const piso = new THREE.Mesh(pisoGeo, pisoMat);
+            piso.rotation.x = -Math.PI / 2;
+            piso.position.set(0, 0, -50);
+            scene.add(piso);
 
-    // Zumbis podem matar civis soltos
-    for (let z of zumbis) {
-      if (dist(cv.x, cv.y, z.x, z.y) < 24) {
-        civisPerdidos++;
-        sangueNoChao.push({ x: cv.x, y: cv.y, tam: 32, a: 160 });
-        avisoEvento("UM SOBREVIVENTE FOI PERDIDO...", [255, 80, 80]);
-        civis.splice(i, 1);
-        break;
-      }
-    }
+            const teto = new THREE.Mesh(pisoGeo, pisoMat);
+            teto.rotation.x = Math.PI / 2;
+            teto.position.set(0, 6, -50);
+            scene.add(teto);
 
-    if (!civis[i]) continue;
+            // Paredes Laterais e Detalhes de Musgo Fúngico
+            const paredeMat = new THREE.MeshStandardMaterial({ color: 0x1f242c, roughness: 0.9 });
+            const musgoMat = new THREE.MeshStandardMaterial({ color: 0x238636, roughness: 0.6 });
 
-    // Desenha Civil
-    fill(255, 220, 90);
-    stroke(0);
-    strokeWeight(1.5);
-    ellipse(cv.x, cv.y, 22, 22);
-    if (!cv.seguindo) {
-      noStroke();
-      fill(255);
-      textAlign(CENTER);
-      textSize(11);
-      text("SOCORRO!", cv.x, cv.y - 18);
-    }
-  }
-}
+            for (let i = 0; i < 10; i++) {
+                let zPos = -i * 12;
+                // Paredes
+                let pEsq = new THREE.Mesh(new THREE.BoxGeometry(1, 6, 12), paredeMat);
+                pEsq.position.set(-6, 3, zPos);
+                scene.add(pEsq);
 
-// ---------------------------------------------------------------------
-//  HUD E AVISOS
-// ---------------------------------------------------------------------
-function avisoEvento(texto, cor) {
-  avisos.push({ texto, cor, timer: 210 });
-  if (avisos.length > 3) avisos.shift();
-}
+                let pDir = new THREE.Mesh(new THREE.BoxGeometry(1, 6, 12), paredeMat);
+                pDir.position.set(6, 3, zPos);
+                scene.add(pDir);
 
-// Ponte de projeção 2D -> Tela para a barra de integridade dos abrigos
-function projetarParaTela(wx, wy, wz) {
-  let sx = wx - jogador.x + width / 2;
-  let sy = wz - jogador.y + height / 2 - 45;
-  let d = dist(wx, wz, jogador.x, jogador.y);
-  return { x: sx, y: sy, d: d };
-}
+                // Colônias de musgo bioluminescente nas paredes (decoração temática)
+                if (i % 2 === 0) {
+                    let musgo = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2, 3), musgoMat);
+                    musgo.position.set(-5.4, 2, zPos);
+                    scene.add(musgo);
+                }
+            }
 
-function desenharHUD() {
-  let g = hudLayer;
-  g.noStroke();
+            // O FIM DA MISSÃO: O Terminal de Contenção Principal no fundo do corredor (-105 metros)
+            const terminalGeo = new THREE.BoxGeometry(3, 4, 1.5);
+            const terminalMat = new THREE.MeshStandardMaterial({ color: 0x58a6ff, emissive: 0x1f6feb, roughness: 0.2 });
+            terminalMesh = new THREE.Mesh(terminalGeo, terminalMat);
+            terminalMesh.position.set(0, 2, -105);
+            scene.add(terminalMesh);
 
-  // Painel Superior Esquerdo
-  g.fill(0, 160);
-  g.rect(15, 15, 270, 115, 8);
+            // Luz piscando no terminal
+            const termLight = new THREE.PointLight(0x58a6ff, 2, 8);
+            termLight.position.set(0, 4, -103);
+            scene.add(termLight);
+        }
 
-  // Vida
-  g.fill(255);
-  g.textAlign(LEFT, CENTER);
-  g.textSize(14);
-  g.text(`SAÚDE: ${ceil(jogador.vida)}%`, 28, 35);
-  g.fill(60, 20, 20);
-  g.rect(28, 48, 240, 12, 4);
-  g.fill(60, 220, 110);
-  g.rect(28, 48, 240 * max(0, jogador.vida / jogador.vidaMax), 12, 4);
+        const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+        const PI_2 = Math.PI / 2;
 
-  g.fill(255, 220, 90);
-  g.text(`ROUND: ${round} / ${ROUND_FINAL}     MOEDAS: $${moedas}`, 28, 80);
-  g.fill(150, 230, 255);
-  g.text(`ABRIGADOS: ${civisSalvos}   |   PERDIDOS: ${civisPerdidos}`, 28, 105);
+        function onMouseMove(event) {
+            if (!jogoAtivo || document.pointerLockElement !== document.body) return;
+            const movementX = event.movementX || event.mozMovementX || event.sX || 0;
+            const movementY = event.movementY || event.mozMovementY || event.sY || 0;
 
-  // Avisos de Evento no Topo Centro
-  g.textAlign(CENTER, CENTER);
-  for (let i = 0; i < avisos.length; i++) {
-    let av = avisos[i];
-    av.timer--;
-    g.fill(av.cor[0], av.cor[1], av.cor[2], min(255, av.timer * 4));
-    g.textSize(15);
-    g.text(av.texto, width / 2, 35 + i * 24);
-  }
-  avisos = avisos.filter(a => a.timer > 0);
-}
+            euler.setFromQuaternion(camera.quaternion);
+            euler.y -= movementX * 0.002;
+            euler.x -= movementY * 0.002;
+            euler.x = Math.max(-PI_2, Math.min(PI_2, euler.x));
+            camera.quaternion.setFromEuler(euler);
+        }
 
-// ---------------------------------------------------------------------
-//  TRANSIÇÃO DE ROUND E LOJA
-// ---------------------------------------------------------------------
-function passarRound() {
-  round++;
-  if (round > recorde) {
-    recorde = round;
-    localStorage.setItem("verdalia_recorde", recorde);
-  }
-  aoFimDoRound();
-  if (modo !== "FINAL") {
-    modo = "LOJA";
-  }
-}
+        function onKeyDown(e) {
+            switch (e.code) {
+                case 'KeyW': case 'ArrowUp': moveForward = true; break;
+                case 'KeyS': case 'ArrowDown': moveBackward = true; break;
+                case 'KeyA': case 'ArrowLeft': moveLeft = true; break;
+                case 'KeyD': case 'ArrowRight': moveRight = true; break;
+            }
+        }
 
-function desenharLoja() {
-  let g = hudLayer;
-  g.background(10, 16, 14, 240);
-  g.textAlign(CENTER, CENTER);
-  g.noStroke();
+        function onKeyUp(e) {
+            switch (e.code) {
+                case 'KeyW': case 'ArrowUp': moveForward = false; break;
+                case 'KeyS': case 'ArrowDown': moveBackward = false; break;
+                case 'KeyA': case 'ArrowLeft': moveLeft = false; break;
+                case 'KeyD': case 'ArrowRight': moveRight = false; break;
+            }
+        }
 
-  g.fill(255, 220, 90);
-  g.textSize(36);
-  g.text(`ESTAÇÃO DE SUPRIMENTOS - ROUND ${round}`, width / 2, height * 0.16);
+        function onClickMouse() {
+            if (!jogoAtivo) return;
+            if (document.pointerLockElement !== document.body) {
+                document.body.requestPointerLock();
+            } else if (proximoAoTerminal) {
+                // FIM DO JOGO: Interagiu com o Terminal
+                jogoAtivo = false;
+                document.exitPointerLock();
+                document.getElementById('end-screen').style.display = 'flex';
+            }
+        }
 
-  g.fill(120, 255, 170);
-  g.textSize(20);
-  g.text(`MOEDAS DISPONÍVEIS: $${moedas}`, width / 2, height * 0.24);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
 
-  const itens = [
-    { tecla: "[ 1 ]", nome: "CURATIVO MÉDICO (+40% SAÚDE)", custo: 35 },
-    { tecla: "[ 2 ]", nome: `MUNIÇÃO PERFURANTE (DANO: ${danoArma} -> ${danoArma + 10})`, custo: 60 },
-    { tecla: "[ 3 ]", nome: "GATILHO LEVE (+VELOCIDADE DE TIRO)", custo: 75 },
-    { tecla: "[ 4 ]", nome: "REFORÇAR TODOS OS ABRIGOS ATIVOS", custo: 80 }
-  ];
+        function animate() {
+            if (!jogoAtivo) return;
+            requestAnimationFrame(animate);
 
-  for (let i = 0; i < itens.length; i++) {
-    let y = height * 0.35 + i * 58;
-    g.fill(25, 35, 30);
-    g.rect(width / 2 - 280, y - 22, 560, 44, 6);
-    g.fill(moedas >= itens[i].custo ? color(255) : color(120));
-    g.textSize(16);
-    g.text(`${itens[i].tecla}  ${itens[i].nome}  —  $${itens[i].custo}`, width / 2, y);
-  }
+            const time = performance.now();
+            const delta = (time - prevTime) / 1000;
 
-  g.fill(255, 220, 90);
-  g.textSize(20);
-  g.text("APERTE [ ENTER ] PARA INICIAR A PRÓXIMA NOITE", width / 2, height * 0.82);
-}
+            velocity.x -= velocity.x * 10.0 * delta;
+            velocity.z -= velocity.z * 10.0 * delta;
 
-function keyPressed() {
-  if (modo === "LOJA") {
-    if (key === '1' && moedas >= 35 && jogador.vida < jogador.vidaMax) {
-      moedas -= 35;
-      jogador.vida = min(jogador.vidaMax, jogador.vida + 40);
-    } else if (key === '2' && moedas >= 60) {
-      moedas -= 60;
-      danoArma += 10;
-    } else if (key === '3' && moedas >= 75 && cadenciaTiro > 5) {
-      moedas -= 75;
-      cadenciaTiro -= 2;
-    } else if (key === '4' && moedas >= 80) {
-      moedas -= 80;
-      for (let c of casas) {
-        if (c.habitada && c.integ !== undefined) c.integ = c.integMax;
-      }
-    } else if (keyCode === ENTER) {
-      prepararRound();
-      modo = "JOGO";
-    }
-  } else if (modo === "GAMEOVER") {
-    if (key === 'i' || key === 'I') {
-      reiniciarJogo();
-    }
-  }
-}
+            direction.z = Number(moveForward) - Number(moveBackward);
+            direction.x = Number(moveRight) - Number(moveLeft);
+            direction.normalize();
 
-// Função auxiliar para desenhar personagens na cena do Final
-function pessoa2D(g, x, y, esc, cor, fase, tipo) {
-  g.push();
-  g.translate(x, y);
-  g.scale(esc);
-  g.noStroke();
-  // Corpo
-  g.fill(cor[0], cor[1], cor[2]);
-  g.rect(-10, -28, 20, 28, 5);
-  // Cabeça
-  g.fill(240, 210, 180);
-  g.ellipse(0, -38, 16, 16);
-  // Braços comemorando
-  g.stroke(cor[0], cor[1], cor[2]);
-  g.strokeWeight(4);
-  g.line(-10, -22, -20, -38);
-  g.line(10, -22, 20, -38);
-  g.pop();
-}
+            if (moveForward || moveBackward) velocity.z -= direction.z * 40.0 * delta;
+            if (moveLeft || moveRight) velocity.x -= direction.x * 40.0 * delta;
 
-// =====================================================================
-//  PARTE 2 INTEGRADA: FINAIS + ZUMBIS ATACANDO ABRIGOS + GAME OVER
-// =====================================================================
+            camera.translateX(-velocity.x * delta);
+            camera.translateZ(-velocity.z * delta);
 
-function aoFimDoRound() {
-  let bonus = 0;
-  for (let c of casas) {
-    if (c.habitada) bonus += c.moradores * 8;
-  }
-  bonus = min(bonus, 300);
-  if (bonus > 0) {
-    moedas += bonus;
-    avisoEvento(`MORADORES AGRADECEM: +$${bonus} (ABRIGOS DE PÉ)`, [255, 220, 90]);
-  }
+            // Limites das paredes do corredor para não atravessar
+            camera.position.x = Math.max(-4.5, Math.min(4.5, camera.position.x));
 
-  if (!finalVisto && round > ROUND_FINAL) {
-    finalVisto = true;
-    finalTimer = 0;
-    finalTipo = civisSalvos >= 35 ? 2 : (civisSalvos >= 15 ? 1 : 0);
-    modo = "FINAL";
-  }
-}
+            // Checar proximidade com o Terminal no final da fase
+            let distanciaTerminal = camera.position.distanceTo(terminalMesh.position);
+            if (distanciaTerminal < 7) {
+                proximoAoTerminal = true;
+                document.getElementById('objective-text').innerText = "CLIQUE NA TELA PARA ACESSAR O TERMINAL DE CONTENÇÃO!";
+                document.getElementById('mission-tracker').style.borderColor = '#3fb950';
+            } else {
+                proximoAoTerminal = false;
+                document.getElementById('objective-text').innerText = "Avance pelo corredor subterrâneo e encontre o Terminal (-105m).";
+                document.getElementById('mission-tracker').style.borderColor = '#58a6ff';
+            }
 
-function contarCasasCaidas() {
-  return casas.filter(c => c.caida).length;
-}
-
-function atualizarAtaquesAsCasas() {
-  let g = hudLayer;
-
-  for (let c of casas) {
-    if (!c.habitada) continue;
-
-    if (c.integ === undefined) {
-      c.integMax = 120 + c.moradores * 25;
-      c.integ = c.integMax;
-      c.avisou = 0;
-    }
-
-    let cx = c.x + c.w / 2;
-    let cy = c.y + c.h / 2;
-    if (dist(jogador.x, jogador.y, cx, cy) > 2200) continue;
-
-    let sofrendo = false;
-    for (let z of zumbis) {
-      let px = constrain(z.x, c.x, c.x + c.w);
-      let py = constrain(z.y, c.y, c.y + c.h);
-      let d = dist(z.x, z.y, px, py);
-
-      if (d < 32 + z.tam * 0.3) {
-        c.integ -= z.boss ? 0.15 : (z.corredor ? 0.025 : 0.03);
-        sofrendo = true;
-      } else if (!z.boss && !z.alerta && d < 650) {
-        z.angVagar = atan2(cy - z.y, cx - z.x);
-      }
-    }
-
-    if (sofrendo) {
-      if (c.integ < c.integMax * 0.5 && frameCount - c.avisou > 600) {
-        c.avisou = frameCount;
-        avisoEvento("ABRIGO SOB ATAQUE! DEFENDA OS MORADORES!", [255, 140, 60]);
-      }
-    } else {
-      c.integ = min(c.integMax, c.integ + 0.02);
-    }
-
-    if (c.integ <= 0) {
-      c.habitada = false;
-      c.caida = true;
-      tremor = max(tremor, 12);
-      sangueNoChao.push({ x: cx, y: c.y + c.h + 30, tam: 70, a: 170 });
-      avisoEvento("O ABRIGO FOI INVADIDO! OS MORADORES SE FORAM...", [255, 60, 60]);
-      continue;
-    }
-
-    if (c.integ < c.integMax - 1) {
-      let p = projetarParaTela(cx, -c.altura - 70, cy);
-      if (p && p.d < 1400 && p.x > 0 && p.x < width && p.y > 0 && p.y < height) {
-        let frac = constrain(c.integ / c.integMax, 0, 1);
-        let bw = 70;
-        g.noStroke();
-        g.fill(0, 170);
-        g.rect(p.x - bw / 2 - 1, p.y - 1, bw + 2, 9, 3);
-        g.fill(frac > 0.4 ? color(80, 220, 120) : color(255, 70, 60));
-        g.rect(p.x - bw / 2, p.y, bw * frac, 7, 3);
-        g.fill(255, 220);
-        g.textAlign(CENTER, CENTER);
-        g.textSize(10);
-        g.text("ABRIGO", p.x, p.y - 9);
-      }
-    }
-  }
-}
-
-function desenharFinal() {
-  finalTimer++;
-  let g = hudLayer;
-  let prog = constrain(finalTimer / 360, 0, 1);
-  let gy = height * 0.74;
-  let esc = height / 700;
-
-  let ceuTopo = lerpColor(color(6, 8, 16), color(70, 110, 170), prog);
-  let ceuBase = lerpColor(color(20, 16, 24), color(255, 170, 90), prog);
-  g.noStroke();
-  for (let y = 0; y < gy; y += 6) {
-    g.fill(lerpColor(ceuTopo, ceuBase, y / gy));
-    g.rect(0, y, width, 7);
-  }
-
-  let solY = gy + 40 - prog * height * 0.42;
-  g.fill(255, 230, 150, 60);
-  g.ellipse(width / 2, solY, 280, 280);
-  g.fill(255, 240, 190);
-  g.ellipse(width / 2, solY, 120, 120);
-
-  g.fill(lerpColor(color(12, 18, 10), color(40, 60, 30), prog));
-  g.rect(0, gy, width, height - gy);
-
-  for (let i = 0; i < 6; i++) {
-    let hx = width * (0.06 + i * 0.16);
-    let hh = height * (0.12 + (i % 3) * 0.04);
-    g.fill(18, 22, 18);
-    g.rect(hx, gy - hh, width * 0.1, hh);
-    g.triangle(hx - 8, gy - hh, hx + width * 0.05, gy - hh - 36, hx + width * 0.1 + 8, gy - hh);
-    let acesa = finalTipo >= 1 && i % 2 === 0;
-    g.fill(acesa ? color(255, 200, 80, 190) : color(15, 20, 15));
-    g.rect(hx + width * 0.035, gy - hh * 0.65, width * 0.03, hh * 0.25);
-  }
-
-  if (finalTipo === 2) {
-    g.fill(40, 120, 50, 130 * (1 - prog));
-    for (let i = 0; i < width / 60; i++) {
-      g.ellipse(i * 60 + 30, gy + 12, 90 * (1 - prog) + 10, 22 * (1 - prog) + 4);
-    }
-  }
-
-  pessoa2D(g, width / 2, gy + 34, esc * 1.4, [0, 220, 255], 0, "vigia");
-  if (finalTipo >= 1) {
-    let n = finalTipo === 1 ? 5 : 8;
-    let tons = [[255, 200, 90], [240, 240, 240], [255, 140, 120], [130, 180, 255]];
-    for (let k = 0; k < n; k++) {
-      let lado = (k % 2 === 0) ? 1 : -1;
-      let dx = (floor(k / 2) + 1) * 80 * esc + 40;
-      pessoa2D(g, width / 2 + lado * dx, gy + 30 + (k % 3) * 10, esc * 1.0, tons[k % 4], 0, "civil");
-    }
-  }
-
-  let fim = FINAIS[finalTipo];
-  g.textAlign(CENTER, CENTER);
-  g.noStroke();
-
-  let alfaTitulo = constrain((finalTimer - 20) * 6, 0, 255);
-  g.fill(255, 220, 90, alfaTitulo);
-  g.textSize(min(40, width * 0.04));
-  g.text(fim.titulo, width / 2, height * 0.1);
-
-  g.textSize(min(18, width * 0.018));
-  for (let i = 0; i < fim.linhas.length; i++) {
-    let inicio = 80 + i * 110;
-    let alfa = constrain((finalTimer - inicio) * 5, 0, 255);
-    if (alfa <= 0) continue;
-    g.fill(255, 255, 255, alfa);
-    g.text(fim.linhas[i], width / 2 - 340, height * 0.17 + i * 34, 680, 30);
-  }
-
-  if (finalTimer > 500) {
-    g.fill(255, 235);
-    g.textSize(15);
-    g.text(
-      `ABRIGADOS: ${civisSalvos}   |   PERDIDOS: ${civisPerdidos}   |   ABRIGOS CAÍDOS: ${contarCasasCaidas()}   |   ZUMBIS ELIMINADOS: ${zumbisMortos}`,
-      width / 2, height - 78
-    );
-  }
-  if (finalTimer > 540) {
-    g.fill(255, 220, 90);
-    g.textSize(16);
-    g.text("[ ENTER ] CONTINUAR JOGANDO (MODO INFINITO)     [ I ] JOGAR DE NOVO", width / 2, height - 44);
-
-    if (keyIsDown(13)) {
-      modo = "LOJA";
-    } else if (keyIsDown(73)) {
-      finalVisto = false;
-      reiniciarJogo();
-    }
-  }
-}
-
-function exibirGameOver() {
-  finalVisto = false;
-
-  hudLayer.background(20, 0, 0, 230);
-  hudLayer.textAlign(CENTER, CENTER);
-  hudLayer.noStroke();
-
-  hudLayer.fill(255, 30, 30);
-  hudLayer.textSize(56);
-  hudLayer.text("VOCÊ MORREU", width / 2, height * 0.2);
-
-  let epitafio;
-  if (round <= 2) {
-    epitafio = "O musgo cobriu o seu nome antes mesmo do primeiro amanhecer.";
-  } else if (round <= 5) {
-    epitafio = "O rádio ainda chama por você... mas ninguém responde.";
-  } else if (round <= 9) {
-    epitafio = "Os moradores deixaram uma luz acesa na janela em sua memória. Ela nunca apagou.";
-  } else {
-    epitafio = "Você chegou quase ao amanhecer. Agora o fungo sussurra o seu nome.";
-  }
-  hudLayer.fill(200, 200, 200);
-  hudLayer.textSize(20);
-  hudLayer.text(epitafio, width / 2 - 340, height * 0.28, 680, 50);
-
-  hudLayer.fill(255);
-  hudLayer.textSize(22);
-  hudLayer.text(`ROUND ALCANÇADO: ${round}   |   RECORDE: ${recorde}`, width / 2, height / 2 - 15);
-  hudLayer.text(`ZUMBIS ELIMINADOS: ${zumbisMortos}`, width / 2, height / 2 + 22);
-
-  hudLayer.fill(120, 255, 170);
-  hudLayer.textSize(17);
-  hudLayer.text(
-    `SOBREVIVENTES ABRIGADOS: ${civisSalvos}   |   PERDIDOS: ${civisPerdidos}   |   ABRIGOS CAÍDOS: ${contarCasasCaidas()}`,
-    width / 2, height / 2 + 58
-  );
-
-  hudLayer.fill(255, 220, 0);
-  hudLayer.textSize(20);
-  hudLayer.text("APERTE [ I ] PARA JOGAR NOVAMENTE", width / 2, height / 2 + 105);
-}
-</script>
+            prevTime = time;
+            renderer.render(scene, camera);
+        }
+    </script>
 </body>
 </html>
