@@ -1,16 +1,268 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Verdália — Sobreviva até o Amanhecer</title>
-  <style>
-    html, body { margin: 0; overflow: hidden; background: #07090a; }
-    canvas { display: block; touch-action: none; }
-  </style>
-  <script src="https://cdn.jsdelivr.net/npm/p5@1.11.10/lib/p5.min.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Dodge - GitHub Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            background-color: #0d1117;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        h1 {
+            margin-bottom: 10px;
+            font-size: 24px;
+            color: #58a6ff;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        #score-board {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #8b949e;
+        }
+        #score {
+            color: #3fb950;
+            font-weight: bold;
+        }
+        canvas {
+            background-color: #161b22;
+            border: 2px solid #30363d;
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(88, 166, 255, 0.2);
+            max-width: 95vw;
+        }
+        #controls-hint {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #8b949e;
+            text-align: center;
+        }
+        #game-over {
+            position: absolute;
+            background: rgba(13, 17, 23, 0.9);
+            padding: 30px;
+            border-radius: 10px;
+            border: 1px solid #f85149;
+            text-align: center;
+            display: none;
+        }
+        #game-over h2 {
+            color: #f85149;
+            margin-bottom: 10px;
+        }
+        button {
+            margin-top: 15px;
+            padding: 10px 25px;
+            font-size: 16px;
+            background-color: #238636;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2ea043;
+        }
+    </style>
 </head>
 <body>
-  <script src="main.js"></script>
+
+    <h1>Neon Dodge</h1>
+    <div id="score-board">Pontuação: <span id="score">0</span> | Recorde: <span id="high-score">0</span></div>
+    
+    <canvas id="gameCanvas" width="400" height="550"></canvas>
+    
+    <div id="controls-hint">
+        PC: Use as setas ⬅️ ➡️ ou A / D<br>
+        Celular: Toque na esquerda ou direita da tela
+    </div>
+
+    <div id="game-over">
+        <h2>FIM DE JOGO!</h2>
+        <p>Sua pontuação: <span id="final-score">0</span></p>
+        <button onclick="resetGame()">Jogar Novamente</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreEl = document.getElementById('high-score');
+        const gameOverScreen = document.getElementById('game-over');
+        const finalScoreEl = document.getElementById('final-score');
+
+        let score = 0;
+        let highScore = localStorage.getItem('neonDodgeHighScore') || 0;
+        highScoreEl.innerText = highScore;
+
+        let gameRunning = true;
+        let frameCount = 0;
+        let speedMultiplier = 1;
+
+        // Jogador
+        const player = {
+            x: canvas.width / 2 - 20,
+            y: canvas.height - 60,
+            width: 40,
+            height: 40,
+            speed: 6,
+            dx: 0,
+            color: '#58a6ff'
+        };
+
+        // Obstáculos
+        let obstacles = [];
+
+        // Controles de Teclado
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') player.dx = -player.speed;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') player.dx = player.speed;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (['ArrowLeft', 'a', 'A', 'ArrowRight', 'd', 'D'].includes(e.key)) {
+                player.dx = 0;
+            }
+        });
+
+        // Controles de Toque (Celular)
+        canvas.addEventListener('touchstart', (e) => {
+            const touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left;
+            if (touchX < canvas.width / 2) {
+                player.dx = -player.speed;
+            } else {
+                player.dx = player.speed;
+            }
+        });
+
+        canvas.addEventListener('touchend', () => {
+            player.dx = 0;
+        });
+
+        function spawnObstacle() {
+            const width = Math.random() * 60 + 30;
+            const x = Math.random() * (canvas.width - width);
+            obstacles.push({
+                x: x,
+                y: -30,
+                width: width,
+                height: 25,
+                speed: (Math.random() * 2 + 3) * speedMultiplier,
+                color: '#f85149'
+            });
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            frameCount++;
+            
+            // Aumenta a dificuldade aos poucos
+            if (frameCount % 300 === 0) {
+                speedMultiplier += 0.15;
+            }
+
+            // Cria novos obstáculos
+            const spawnRate = Math.max(20, Math.floor(55 / speedMultiplier));
+            if (frameCount % spawnRate === 0) {
+                spawnObstacle();
+            }
+
+            // Move o jogador
+            player.x += player.dx;
+            if (player.x < 0) player.x = 0;
+            if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+            // Atualiza obstáculos e verifica colisão
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.y += obs.speed;
+
+                // Colisão
+                if (
+                    player.x < obs.x + obs.width &&
+                    player.x + player.width > obs.x &&
+                    player.y < obs.y + obs.height &&
+                    player.y + player.height > obs.y
+                ) {
+                    endGame();
+                }
+
+                // Remove obstáculo que saiu da tela e soma pontos
+                if (obs.y > canvas.height) {
+                    obstacles.splice(i, 1);
+                    score += 10;
+                    scoreEl.innerText = score;
+                }
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Desenha Jogador com brilho neon
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.color;
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+
+            // Desenha Obstáculos
+            obstacles.forEach(obs => {
+                ctx.shadowColor = obs.color;
+                ctx.fillStyle = obs.color;
+                ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+            });
+
+            ctx.shadowBlur = 0;
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            if (gameRunning) {
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function endGame() {
+            gameRunning = false;
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('neonDodgeHighScore', highScore);
+                highScoreEl.innerText = highScore;
+            }
+            finalScoreEl.innerText = score;
+            gameOverScreen.style.display = 'block';
+        }
+
+        function resetGame() {
+            score = 0;
+            scoreEl.innerText = score;
+            obstacles = [];
+            player.x = canvas.width / 2 - 20;
+            speedMultiplier = 1;
+            frameCount = 0;
+            gameRunning = true;
+            gameOverScreen.style.display = 'none';
+            gameLoop();
+        }
+
+        // Inicia o jogo
+        gameLoop();
+    </script>
 </body>
 </html>
